@@ -1,0 +1,17 @@
+{
+  "name": "omni-web-example",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "next dev -p 3200", "build": "next build", "start": "next start -p 3200" },
+  "dependencies": {
+    "@belkouche/omni-web": "file:../package",
+    "next": "^15.0.0",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^18.3.0",
+    "typescript": "^5.6.0"
+  }
+}
