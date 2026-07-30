@@ -1,0 +1,8 @@
+node_modules
+dist
+.next
+*.tsbuildinfo
+next-env.d.ts
+e2e/*.log
+e2e/paircode.txt
+e2e/demo_cache.json
