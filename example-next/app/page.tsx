@@ -5,6 +5,7 @@ export default function Home() {
   const [code, setCode] = useState('');
   const [amount, setAmount] = useState('10.00');
   const [merchant, setMerchant] = useState<string | null>(null);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -13,12 +14,13 @@ export default function Home() {
     const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pairingCode: code.trim() }) });
     const j = await r.json();
     setMerchant(r.ok ? (j.merchantName ?? j.deviceId) : null);
+    setDeviceId(r.ok ? j.deviceId : null);
     if (!r.ok) setResult(`Pair failed: ${j.error}`);
     setBusy(false);
   };
   const pay = async () => {
     setBusy(true); setResult(null);
-    const r = await fetch('/api/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amountCents: Math.round(parseFloat(amount) * 100) }) });
+    const r = await fetch('/api/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amountCents: Math.round(parseFloat(amount) * 100), deviceId }) });
     const j = await r.json();
     setResult(r.ok ? `${j.status.toUpperCase()} — auth=${j.authNumber ?? '-'} stan=${j.stan ?? '-'} card=${j.cardNumber ?? '-'}` : `Error: ${j.error}`);
     setBusy(false);
