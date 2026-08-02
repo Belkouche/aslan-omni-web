@@ -80,6 +80,69 @@ const devices = await omni.listPos(target); // [{ kind: 'cloud', connected, acti
 
 ---
 
+## Timeouts & reconciliation (read this)
+
+**A `timeout` is not a failure.** If `pay()` returns `status: 'timeout'` (the terminal
+didn't respond within 95 s), the card **may still have been charged** — the result can be
+lost on the way back. So the golden rule:
+
+> **Never credit the order (and never void) on a raw timeout. Reconcile first.**
+
+### The one rule that keeps you safe: reuse the same `ref`
+
+`ref` is a strict idempotency key — there is only ever **one** command per `ref`, server-side.
+So **on timeout, just call `pay()` again with the *same* `ref`.** This never creates a second
+charge:
+
+```ts
+async function payWithReconcile(target, req) {
+  let r = await omni.pay(target, req);
+  while (r.status === 'timeout') {
+    // SAME req.ref — never generate a new one. The server won't double-charge;
+    // it returns the real outcome once the terminal has one.
+    r = await omni.pay(target, req);
+  }
+  return r; // 'approved' | 'declined' | 'cancelled'
+}
+```
+
+What a re-`pay()` with the same `ref` returns:
+
+| State of that `ref` server-side | What you get back |
+|---|---|
+| **Completed** (terminal answered) | The **original result** (same `authNumber`, `stan`…). No new terminal prompt. |
+| **In progress** | `409` (`OmniError` code `Conflict`) — a call is still running. |
+| **Timed out** | The server **re-sends** the command to the terminal — never a duplicate. |
+
+> ⚠️ **The only real trap is generating a *new* `ref` to retry.** A new `ref` = a new
+> command = the one way to double-charge. Keep the same `ref` and you're safe by construction.
+
+### Check status without re-triggering the terminal
+
+If you'd rather just *look* at the outcome (not re-prompt the terminal), poll the command
+status. The `commandId` is on the `pay()` response even on timeout:
+
+```
+GET {cloudBaseUrl}/cloud/pay/{commandId}/status
+→ { status, resultStatus, authNumber, stan, … }
+```
+
+### Recommended flow
+
+```
+pay(ref = ORDER-1001)
+  ├─ approved / declined  → done, handle the result
+  └─ timeout              → DON'T credit yet. Reconcile:
+        • re-pay(ORDER-1001)  ← same ref → approved → credit · declined → nothing · timeout → retry later
+        • or GET /cloud/pay/{commandId}/status
+        • if a charge is confirmed but unwanted → reverse({ originalRef: 'ORDER-1001', stan })
+```
+
+**Net result:** no double charge (guaranteed by `ref` uniqueness), and no order credited by
+mistake (you only credit after reconciling — never on a bare timeout).
+
+---
+
 ## Use in Next.js
 
 The merchant `apiKey` should stay on the server. Keep the SDK in **route handlers / server
